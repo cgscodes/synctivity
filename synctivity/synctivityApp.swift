@@ -13,5 +13,8 @@ struct synctivityApp: App {
         WindowGroup {
             ContentView()
         }
+        #if os(macOS)
+        .defaultSize(width: 1440, height: 900)
+        #endif
     }
 }

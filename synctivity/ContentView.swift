@@ -1,24 +1,19 @@
-//
-//  ContentView.swift
-//  synctivity
-//
-//  Created by Cg Chukwuezi on 12/14/26.
-//
-
 import SwiftUI
 
 struct ContentView: View {
-    var body: some View {
-        VStack {
-            Image(systemName: "globe")
-                .imageScale(.large)
-                .foregroundStyle(.tint)
-            Text("Hello, world!")
-        }
-        .padding()
-    }
-}
+    private let referenceDate: Date
+    private let schedule: SampleSchedule
 
-#Preview {
-    ContentView()
+    init(referenceDate: Date = .now) {
+        self.referenceDate = referenceDate
+        schedule = SampleSchedule(referenceDate: referenceDate)
+    }
+
+    var body: some View {
+        #if os(macOS)
+        MacCalendarShell(schedule: schedule, today: referenceDate)
+        #else
+        MobileCalendarShell(schedule: schedule, today: referenceDate)
+        #endif
+    }
 }

@@ -1,0 +1,155 @@
+import SwiftUI
+
+enum CalendarDesign {
+    static let canvas = Color("Canvas")
+    static let surface = Color("Surface")
+    static let secondary = Color("Secondary")
+    static let text = Color("TextPrimary")
+    static let secondaryText = Color("TextSecondary")
+    static let rule = Color("Rule")
+    static let selection = Color("Selection")
+    static let prominentFill = Color(rgb: 0x306BD6)
+
+    enum Space {
+        static let xs: CGFloat = 4
+        static let small: CGFloat = 8
+        static let medium: CGFloat = 12
+        static let standard: CGFloat = 16
+        static let large: CGFloat = 24
+        static let section: CGFloat = 32
+    }
+
+    enum Radius {
+        static let event: CGFloat = 8
+        static let card: CGFloat = 16
+    }
+
+    enum TypeScale {
+        static let calendarTitle = Font.system(size: 21)
+        static let eventTitle = Font.system(size: 12, weight: .medium)
+        static let context = Font.system(size: 11)
+    }
+}
+
+extension CalendarCategory {
+    var label: LocalizedStringResource {
+        switch self {
+        case .classes: "Classes"
+        case .study: "Study"
+        case .work: "Work"
+        case .personal: "Personal"
+        case .studentOrganizations: "Organizations"
+        }
+    }
+
+    private var assetStem: String {
+        switch self {
+        case .classes: "Class"
+        case .study: "Study"
+        case .work: "Work"
+        case .personal: "Personal"
+        case .studentOrganizations: "Organization"
+        }
+    }
+
+    var sidebarDot: Image { Image("Sidebar\(assetStem)Dot") }
+    var timelineDot: Image { Image("Timeline\(assetStem)Dot") }
+
+    var eventStripe: Color {
+        switch self {
+        case .classes: Color(rgb: 0x3975E9)
+        case .study: Color(rgb: 0x45A36B)
+        case .work: Color(rgb: 0xE47B62)
+        case .personal: Color(rgb: 0x429E9A)
+        case .studentOrganizations: Color(rgb: 0x7B75C9)
+        }
+    }
+
+    func eventSurface(in scheme: ColorScheme) -> Color {
+        switch (self, scheme) {
+        case (.classes, .dark): Color(rgb: 0x2D405C)
+        case (.study, .dark): Color(rgb: 0x2B4436)
+        case (.work, .dark): Color(rgb: 0x513830)
+        case (.personal, .dark): Color(rgb: 0x294242)
+        case (.studentOrganizations, .dark): Color(rgb: 0x3C3557)
+        case (.classes, _): Color(rgb: 0xD8E8FF)
+        case (.study, _): Color(rgb: 0xE5F4EA)
+        case (.work, _): Color(rgb: 0xFFE5D1)
+        case (.personal, _): Color(rgb: 0xE6F2F0)
+        case (.studentOrganizations, _): Color(rgb: 0xE7DFFF)
+        }
+    }
+}
+
+private extension Color {
+    init(rgb: UInt32) {
+        self.init(
+            .sRGB,
+            red: Double((rgb >> 16) & 255) / 255,
+            green: Double((rgb >> 8) & 255) / 255,
+            blue: Double(rgb & 255) / 255
+        )
+    }
+}
+
+struct AssignmentRow: View {
+    let assignment: AcademicAssignment
+    let course: Course?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: CalendarDesign.Space.xs) {
+            Text(assignment.title)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(CalendarDesign.text)
+            if let course {
+                Text(course.code)
+                    .font(.caption)
+                    .foregroundStyle(CalendarDesign.secondaryText)
+            }
+            Text("Due \(assignment.dueDate, format: .dateTime.weekday(.abbreviated).month(.abbreviated).day())")
+                .font(.caption)
+                .foregroundStyle(CalendarDesign.secondaryText)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct EventInformation: View {
+    let event: CalendarEvent
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: CalendarDesign.Space.medium) {
+            Text(event.title)
+                .font(.title2.weight(.semibold))
+                .accessibilityAddTraits(.isHeader)
+            Label {
+                Text(event.category.label)
+            } icon: {
+                event.category.timelineDot
+            }
+            Label {
+                VStack(alignment: .leading, spacing: CalendarDesign.Space.xs) {
+                    Text(event.start, format: .dateTime.weekday(.wide).month(.wide).day())
+                    Text(event.start..<event.end, format: Date.IntervalFormatStyle(date: .omitted, time: .shortened))
+                }
+            } icon: {
+                Image(systemName: "clock")
+            }
+            if let location = event.location {
+                Label(location, systemImage: "mappin")
+            }
+        }
+        .foregroundStyle(CalendarDesign.text)
+    }
+}
+
+extension Calendar {
+    func displayedWeek(containing date: Date, startingOn weekday: Int) -> [Date] {
+        var calendar = self
+        calendar.firstWeekday = weekday
+        guard let start = calendar.dateInterval(of: .weekOfYear, for: date)?.start else {
+            return []
+        }
+        return (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
+    }
+}
