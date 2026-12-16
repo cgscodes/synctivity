@@ -1,5 +1,25 @@
 # Progress
 
+## 2026-12-16 · Phase 3.1 full-day desktop calendar
+
+- The desktop grid was explicitly limited to 8 AM–8 PM. Its hour labels passed UTC placeholder dates into SwiftUI date rendering, which applied the local offset and made that range look like 3 AM–3 PM. Offscreen rendering reproduced the old 8 AM placeholder drawing as 3 AM in New York. The same range suppressed the current-time marker outside those hours, and Today updated the date without requesting a scroll.
+- The desktop grid now uses a midnight-to-midnight range independent of the availability window. It formats nominal hour labels before rendering and places the minute-updated marker in the same scrolling day column geometry as events. Day headers and the all-day row stay above vertical scrolling and move together with the grid horizontally.
+- Opening a displayed week that includes today or clicking Today starts roughly an hour before the current local time. Other weeks start at 8 AM. Minute updates and app activation refresh the marker without changing the scroll position.
+- The `synctivity` scheme built on My Mac and iPhone 17 (iOS 27.3 Simulator). All 30 calendar cases passed on each destination, including the 20 existing cases. The macOS app launched successfully. Desktop accessibility and screen-capture permissions are unavailable, so live scrolling, marker alignment, activation, and Today positioning still require the checks below.
+- Manual desktop follow-up
+  1. Launch in Week view and scroll from the first midnight to the following midnight. Confirm the weekday headers and all-day row remain in place, and that labels, rules, and events move together. Narrow the window and confirm the headers still follow horizontal scrolling.
+  2. For events near both ends of the day, temporarily add timed fixtures for 2:15 AM and 11:30 PM to day zero in `SampleSchedule.swift`. Give the late event a 60-minute duration. Confirm the late event clips at midnight and continues in the next day's first row, then remove the temporary fixtures.
+  3. Compare today's line with the system clock, scroll around it, and switch away and back across a minute change. Confirm the line updates without snapping the viewport. Go to the previous or next week to check the 8 AM starting position and absence of the line, then click Today to restore the current week and its time context.
+
+## 2026-12-16 · Phase 3 functional calendar
+
+- Added shared Foundation-based calendar calculations for Monday-first weeks, day clipping, deterministic overlap groups, availability, and all-day civil dates with exclusive ends. macOS uses the engine for week and day navigation, category filtering, the all-day row, and the minute-updated current-time line. iOS Today uses the same day lookup and exposes open time in a disclosure row.
+- Kept the sample schedule anchored to the window's opening date. Added two overlapping timed commitments and a two-day all-day fixture to make the layout visible during development. Availability uses every blocking event regardless of display visibility. Assignments stay separate.
+- The `synctivity` scheme built successfully on My Mac and iPhone 17 (iOS 27.3 Simulator). The final calendar suite ran all 20 cases on each destination, with zero failures or skips. Coverage includes navigation, time zones and daylight-saving transitions, clipping, overlap, and availability.
+- The macOS app launched. Desktop accessibility and screen-capture permissions are unavailable in this session, so live navigation, filtering, inspection, and resizing could not be verified. Xcode's desktop preview timed out on both attempts.
+- On iPhone 17, the app launched and the Today light-mode screenshots and interactions confirmed the four native tabs, selected-date changes, chronological events, the all-day event's exclusive end, the open-time disclosure, and opening and dismissing event details.
+- Next milestone is the iOS monthly calendar and daily agenda, followed by the mobile Assignments interface. The shared calendar engine is available for those views.
+
 ## 2026-12-15 · Phase 2 native application shell
 
 - Replaced the starter view with native platform shells. macOS opens the weekly grid with a resizable and collapsible sidebar, sample calendar filters, date controls, search, and event popovers. iOS opens the Today timeline with a selectable week strip, upcoming assignments, a read-only event sheet, and native tabs.

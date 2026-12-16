@@ -16,6 +16,15 @@ Synctivity is a native multiplatform SwiftUI app. The current `synctivityApp` en
 
 Keep view-local state in SwiftUI and use Observation when shared feature state needs distinct ownership. Share models and operations between platforms. Keep UI updates on the main actor and use Swift concurrency for asynchronous work. Introduce protocols or additional layers when concrete callers or tests benefit.
 
+## Calendar engine
+
+`CalendarEngine` uses an injected Foundation calendar and time zone. Weeks default to Monday and can start on another weekday. Day and week navigation uses calendar arithmetic. The sample schedule is anchored when a window opens and stays on those dates as the user browses.
+
+- Timed events store absolute start and end instants. All-day events store civil date components in the scheduling calendar. Both use half-open intervals, so an event ending at midnight appears only on the preceding day. The engine keeps the original interval for event details and clips each occurrence to its day.
+- The grid uses nominal local clock hours. The skipped spring-forward hour remains on the axis. Both occurrences of the repeated autumn interval share one clock band, with each occurrence getting half of that band's height. The same mapping drives the current-time line. Availability and elapsed event duration use absolute instants.
+- The layout sorts by start, then end and stable ID. It reuses the first free column within each connected overlap group and divides the group's width by its peak column count. Adjacent events can reuse a column. A short card may receive extra visual height within the space before the next event while retaining its scheduled interval.
+- Availability clips blocking intervals to the planning window, then advances one cursor through sorted commitments to merge overlapping and adjacent busy time. Timed events block by default. All-day events block only when explicitly configured. Assignment deadlines stay separate from scheduled commitments. Display filters apply only to presentation. The development planning window is 8 AM–10 PM, with configurable hours and minimum elapsed availability. A skipped planning boundary advances to the next valid clock time, and a repeated boundary resolves to its first occurrence.
+
 ## Data ownership
 
 | System | Authority | Synctivity boundary |

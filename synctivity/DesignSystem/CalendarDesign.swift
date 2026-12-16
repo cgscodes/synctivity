@@ -115,12 +115,19 @@ struct AssignmentRow: View {
 }
 
 struct EventInformation: View {
-    let event: CalendarEvent
+    @Environment(\.calendar) private var calendar
+    @Environment(\.locale) private var locale
+
+    let occurrence: CalendarEngine.DayEvent
+
+    private var event: CalendarEvent { occurrence.event }
+    private var formats: CalendarDateFormats { CalendarDateFormats(calendar: calendar, locale: locale) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: CalendarDesign.Space.medium) {
             Text(event.title)
                 .font(.title2.weight(.semibold))
+                .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             Label {
                 Text(event.category.label)
@@ -129,11 +136,24 @@ struct EventInformation: View {
             }
             Label {
                 VStack(alignment: .leading, spacing: CalendarDesign.Space.xs) {
-                    Text(event.start, format: .dateTime.weekday(.wide).month(.wide).day())
-                    Text(event.start..<event.end, format: Date.IntervalFormatStyle(date: .omitted, time: .shortened))
+                    let interval = occurrence.fullInterval
+                    if event.isAllDay {
+                        Text("All day")
+                        if let lastDay = calendar.date(byAdding: .day, value: -1, to: interval.end),
+                           !calendar.isDate(interval.start, inSameDayAs: lastDay) {
+                            Text(interval.start..<lastDay, format: formats.interval(date: .long, time: .omitted))
+                        } else {
+                            Text(interval.start, format: formats.dateTime.weekday(.wide).month(.wide).day())
+                        }
+                    } else if calendar.isDate(interval.start, inSameDayAs: interval.end) {
+                        Text(interval.start, format: formats.dateTime.weekday(.wide).month(.wide).day())
+                        Text(interval.start..<interval.end, format: formats.interval(date: .omitted, time: .shortened))
+                    } else {
+                        Text(interval.start..<interval.end, format: formats.interval(date: .abbreviated, time: .shortened))
+                    }
                 }
             } icon: {
-                Image(systemName: "clock")
+                Image(systemName: event.isAllDay ? "calendar" : "clock")
             }
             if let location = event.location {
                 Label(location, systemImage: "mappin")
@@ -143,13 +163,19 @@ struct EventInformation: View {
     }
 }
 
-extension Calendar {
-    func displayedWeek(containing date: Date, startingOn weekday: Int) -> [Date] {
-        var calendar = self
-        calendar.firstWeekday = weekday
-        guard let start = calendar.dateInterval(of: .weekOfYear, for: date)?.start else {
-            return []
-        }
-        return (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
+struct CalendarDateFormats {
+    let calendar: Calendar
+    let locale: Locale
+
+    var dateTime: Date.FormatStyle {
+        Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
+    }
+
+    func interval(date: Date.IntervalFormatStyle.DateStyle,
+                  time: Date.IntervalFormatStyle.TimeStyle) -> Date.IntervalFormatStyle {
+        var style = Date.IntervalFormatStyle(date: date, time: time)
+        style.calendar = calendar
+        style.timeZone = calendar.timeZone
+        return style.locale(locale)
     }
 }

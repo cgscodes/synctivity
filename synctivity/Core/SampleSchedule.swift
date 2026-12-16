@@ -41,13 +41,25 @@ struct SampleSchedule {
                 id: id,
                 title: title,
                 category: category,
-                start: start,
-                end: start.addingTimeInterval(TimeInterval(duration) * 60),
+                timing: .timed(start: start, end: start.addingTimeInterval(TimeInterval(duration) * 60)),
                 location: location
             )
         }
 
+        func allDayEvent() -> CalendarEvent? {
+            guard let start = date(0, at: 12), let end = date(2, at: 12) else { return nil }
+            let fields: Set<Calendar.Component> = [.era, .year, .month, .day, .isLeapMonth]
+            return CalendarEvent(
+                id: "campus-exhibition",
+                title: "Campus design exhibition",
+                category: .studentOrganizations,
+                timing: .allDay(start: calendar.dateComponents(fields, from: start),
+                                end: calendar.dateComponents(fields, from: end))
+            )
+        }
+
         events = [
+            allDayEvent(),
             event("campus-shift", "Campus café shift", category: .work, day: -2, hour: 14,
                   duration: 180, location: "Student Union"),
             event("data-structures", dataStructures.title, category: .classes, day: -1, hour: 10,
@@ -58,6 +70,8 @@ struct SampleSchedule {
                   minute: 30, duration: 65, location: "Main Library"),
             event("group-project", "Group project meeting", category: .classes, day: 0, hour: 12,
                   duration: 85, location: "Library • CS 310"),
+            event("advising", "Academic advising", category: .personal, day: 0, hour: 12,
+                  minute: 45, duration: 30, location: "Student services"),
             event("gym", "Gym", category: .personal, day: 0, hour: 14,
                   minute: 15, duration: 70, location: "Student recreation center"),
             event("student-design-club", "Organization meeting", category: .studentOrganizations,

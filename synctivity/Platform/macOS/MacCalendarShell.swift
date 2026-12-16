@@ -3,20 +3,22 @@ import SwiftUI
 
 struct MacCalendarShell: View {
     @Environment(\.calendar) private var calendar
+    @Environment(\.locale) private var locale
     @State private var destination: Destination? = .calendar
     @State private var visibleCategories = Set(CalendarCategory.allCases)
     @State private var displayMode: CalendarDisplayMode = .week
-    @State private var displayedDate: Date
+    @State private var selectedDate: Date
+    @State private var todayScrollRequest = 0
     @State private var search = ""
     @State private var showingNewEventNotice = false
 
     let schedule: SampleSchedule
-    let today: Date
+
+    private var engine: CalendarEngine { CalendarEngine(calendar: calendar) }
 
     init(schedule: SampleSchedule, today: Date) {
         self.schedule = schedule
-        self.today = today
-        _displayedDate = State(initialValue: today)
+        _selectedDate = State(initialValue: today)
     }
 
     var body: some View {
@@ -130,7 +132,11 @@ struct MacCalendarShell: View {
                         }
                         .accessibilityLabel("Calendar view")
 
-                        Button("Today") { displayedDate = today }
+                        Button("Today") {
+                            displayMode = .week
+                            selectedDate = calendar.startOfDay(for: .now)
+                            todayScrollRequest += 1
+                        }
                             .buttonStyle(.borderedProminent)
                             .tint(CalendarDesign.prominentFill)
                         Button("New event", systemImage: "plus") {
@@ -141,8 +147,8 @@ struct MacCalendarShell: View {
                 }
 
         case .today:
-            List(schedule.events.filter { calendar.isDate($0.start, inSameDayAs: today) }) { event in
-                EventInformation(event: event)
+            List(engine.events(on: .now, in: schedule.events, visibleCategories: visibleCategories)) { occurrence in
+                EventInformation(occurrence: occurrence)
                     .padding(.vertical, CalendarDesign.Space.small)
             }
             .navigationTitle("Today")
@@ -176,8 +182,8 @@ struct MacCalendarShell: View {
 
     private var displayedDays: [Date] {
         switch displayMode {
-        case .day: [calendar.startOfDay(for: displayedDate)]
-        case .week: calendar.displayedWeek(containing: displayedDate, startingOn: 2)
+        case .day: [calendar.startOfDay(for: selectedDate)]
+        case .week: engine.week(containing: selectedDate)
         }
     }
 
@@ -186,14 +192,14 @@ struct MacCalendarShell: View {
             HStack(alignment: .top, spacing: CalendarDesign.Space.medium) {
                 VStack(alignment: .leading, spacing: CalendarDesign.Space.xs) {
                     if displayMode == .week, let first = displayedDays.first, let last = displayedDays.last {
-                        Text(first..<last, format: Date.IntervalFormatStyle(date: .long, time: .omitted))
+                        Text(first..<last, format: CalendarDateFormats(calendar: calendar, locale: locale).interval(date: .long, time: .omitted))
                             .font(CalendarDesign.TypeScale.calendarTitle)
                             .accessibilityAddTraits(.isHeader)
                         Text("Your week, at a glance")
                             .font(CalendarDesign.TypeScale.context)
                             .foregroundStyle(CalendarDesign.secondaryText)
                     } else {
-                        Text(displayedDate, format: .dateTime.weekday(.wide).month(.wide).day().year())
+                        Text(selectedDate, format: CalendarDateFormats(calendar: calendar, locale: locale).dateTime.weekday(.wide).month(.wide).day().year())
                             .font(CalendarDesign.TypeScale.calendarTitle)
                             .accessibilityAddTraits(.isHeader)
                     }
@@ -230,11 +236,13 @@ struct MacCalendarShell: View {
             WeeklyCalendarGrid(
                 days: displayedDays,
                 events: schedule.events.filter { event in
-                    visibleCategories.contains(event.category)
-                        && (search.isEmpty || event.title.localizedStandardContains(search)
-                            || event.location?.localizedStandardContains(search) == true)
+                    search.isEmpty || event.title.localizedStandardContains(search)
+                        || event.location?.localizedStandardContains(search) == true
                 },
-                today: today
+                visibleCategories: visibleCategories,
+                selectedDate: $selectedDate,
+                engine: engine,
+                todayScrollRequest: todayScrollRequest
             )
         }
         .foregroundStyle(CalendarDesign.text)
@@ -251,8 +259,7 @@ struct MacCalendarShell: View {
     }
 
     private func moveDate(by direction: Int) {
-        let step = displayMode == .week ? 7 : 1
-        displayedDate = calendar.date(byAdding: .day, value: direction * step, to: displayedDate) ?? displayedDate
+        selectedDate = engine.move(selectedDate, by: direction, in: displayMode == .week ? .weekOfYear : .day)
     }
 
     private enum Destination: Hashable {

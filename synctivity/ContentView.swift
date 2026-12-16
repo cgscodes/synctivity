@@ -1,19 +1,20 @@
 import SwiftUI
 
 struct ContentView: View {
-    private let referenceDate: Date
-    private let schedule: SampleSchedule
+    @Environment(\.calendar) private var calendar
+    @State private var referenceDate: Date
 
     init(referenceDate: Date = .now) {
-        self.referenceDate = referenceDate
-        schedule = SampleSchedule(referenceDate: referenceDate)
+        _referenceDate = State(initialValue: referenceDate)
     }
 
     var body: some View {
+        let today = calendar.startOfDay(for: referenceDate)
+        let schedule = SampleSchedule(referenceDate: today, calendar: calendar)
         #if os(macOS)
-        MacCalendarShell(schedule: schedule, today: referenceDate)
+        MacCalendarShell(schedule: schedule, today: today)
         #else
-        MobileCalendarShell(schedule: schedule, today: referenceDate)
+        MobileCalendarShell(schedule: schedule, today: today)
         #endif
     }
 }

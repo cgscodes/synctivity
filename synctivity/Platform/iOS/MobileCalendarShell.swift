@@ -52,24 +52,25 @@ struct MobileCalendarShell: View {
 
 private struct TodayScreen: View {
     @Environment(\.calendar) private var calendar
+    @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var selectedDay: Date
-    @State private var selectedEvent: CalendarEvent?
+    @State private var selectedEvent: CalendarEngine.DayEvent?
     @State private var showingNewEventNotice = false
 
     let schedule: SampleSchedule
-    let today: Date
 
     init(schedule: SampleSchedule, today: Date) {
         self.schedule = schedule
-        self.today = today
         _selectedDay = State(initialValue: today)
     }
 
-    private var dayEvents: [CalendarEvent] {
-        schedule.events
-            .filter { calendar.isDate($0.start, inSameDayAs: selectedDay) }
-            .sorted { $0.start < $1.start }
+    private var engine: CalendarEngine { CalendarEngine(calendar: calendar) }
+    private var formats: CalendarDateFormats { CalendarDateFormats(calendar: calendar, locale: locale) }
+
+    private var dayEvents: [CalendarEngine.DayEvent] {
+        let events = engine.events(on: selectedDay, in: schedule.events)
+        return events.filter(\.event.isAllDay) + events.filter { !$0.event.isAllDay }
     }
 
     var body: some View {
@@ -79,6 +80,7 @@ private struct TodayScreen: View {
                 dateSelector
                     .padding(.horizontal, -CalendarDesign.Space.xs)
                 timeline
+                TodayAvailability(intervals: engine.availability(on: selectedDay, blockingEvents: schedule.events))
                 assignments
             }
             .padding(.horizontal, CalendarDesign.Space.large)
@@ -92,7 +94,7 @@ private struct TodayScreen: View {
         .sheet(item: $selectedEvent) { event in
             NavigationStack {
                 ScrollView {
-                    EventInformation(event: event)
+                    EventInformation(occurrence: event)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(CalendarDesign.Space.large)
                 }
@@ -119,9 +121,11 @@ private struct TodayScreen: View {
                 Text("Today")
                     .font(.title)
                     .accessibilityAddTraits(.isHeader)
-                Text(today, format: .dateTime.weekday(.wide).month(.wide).day())
-                    .font(.subheadline)
-                    .foregroundStyle(CalendarDesign.secondaryText)
+                TimelineView(.everyMinute) { context in
+                    Text(context.date, format: formats.dateTime.weekday(.wide).month(.wide).day())
+                        .font(.subheadline)
+                        .foregroundStyle(CalendarDesign.secondaryText)
+                }
             }
             Spacer()
             Button {
@@ -169,7 +173,7 @@ private struct TodayScreen: View {
     }
 
     private var weekDays: [Date] {
-        calendar.displayedWeek(containing: today, startingOn: 1)
+        engine.week(containing: selectedDay)
     }
 
     private func dateButton(_ day: Date) -> some View {
@@ -178,10 +182,10 @@ private struct TodayScreen: View {
             selectedDay = day
         } label: {
             VStack(spacing: CalendarDesign.Space.small) {
-                Text(day, format: .dateTime.weekday(.narrow))
+                Text(day, format: formats.dateTime.weekday(.narrow))
                     .font(.caption2)
                     .foregroundStyle(CalendarDesign.secondaryText)
-                Text(day, format: .dateTime.day())
+                Text(day, format: formats.dateTime.day())
                     .font(.caption)
                     .padding(6)
                     .frame(minWidth: 28, minHeight: 28)
@@ -192,13 +196,13 @@ private struct TodayScreen: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text(day, format: .dateTime.weekday(.wide).month(.wide).day()))
+        .accessibilityLabel(Text(day, format: formats.dateTime.weekday(.wide).month(.wide).day()))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private var timeline: some View {
         VStack(alignment: .leading, spacing: CalendarDesign.Space.large) {
-            Text(selectedDay, format: .dateTime.weekday(.wide).month(.wide).day())
+            Text(selectedDay, format: formats.dateTime.weekday(.wide).month(.wide).day())
                 .font(.callout)
                 .accessibilityAddTraits(.isHeader)
             Rectangle()
@@ -216,7 +220,7 @@ private struct TodayScreen: View {
                         Button {
                             selectedEvent = event
                         } label: {
-                            TimelineEventRow(event: event)
+                            TimelineEventRow(occurrence: event)
                         }
                         .buttonStyle(.plain)
                     }
@@ -251,9 +255,13 @@ private struct TodayScreen: View {
 
 private struct TimelineEventRow: View {
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.calendar) private var calendar
+    @Environment(\.locale) private var locale
     @ScaledMetric(relativeTo: .caption) private var timeWidth = 46.0
 
-    let event: CalendarEvent
+    let occurrence: CalendarEngine.DayEvent
+
+    private var event: CalendarEvent { occurrence.event }
 
     var body: some View {
         HStack(alignment: .top, spacing: CalendarDesign.Space.medium) {
@@ -292,11 +300,46 @@ private struct TimelineEventRow: View {
     }
 
     private var time: some View {
-        Text(event.start, format: .dateTime.hour(.defaultDigits(amPM: .omitted)).minute())
-            .font(.caption.monospacedDigit())
-            .foregroundStyle(CalendarDesign.secondaryText)
-            .lineLimit(1)
-            .accessibilityLabel(Text(event.start, format: .dateTime.hour().minute()))
+        let format = CalendarDateFormats(calendar: calendar, locale: locale).dateTime
+        let start = occurrence.dayInterval.start
+        return Group {
+            if event.isAllDay {
+                Text("All day")
+            } else {
+                Text(start, format: format.hour(.defaultDigits(amPM: .omitted)).minute())
+                    .lineLimit(1)
+                    .accessibilityLabel(Text(start, format: format.hour().minute()))
+            }
+        }
+        .font(.caption.monospacedDigit())
+        .foregroundStyle(CalendarDesign.secondaryText)
+    }
+}
+
+private struct TodayAvailability: View {
+    @Environment(\.calendar) private var calendar
+    @Environment(\.locale) private var locale
+
+    let intervals: [DateInterval]
+
+    var body: some View {
+        DisclosureGroup {
+            let format = CalendarDateFormats(calendar: calendar, locale: locale)
+                .interval(date: .omitted, time: .shortened)
+            if intervals.isEmpty {
+                Text("No open time in the planning window")
+                    .padding(.top, CalendarDesign.Space.xs)
+            } else {
+                ForEach(intervals, id: \.start) { interval in
+                    Text(interval.start..<interval.end, format: format)
+                        .padding(.top, CalendarDesign.Space.xs)
+                }
+            }
+        } label: {
+            Label("Open time", systemImage: "clock")
+        }
+        .font(.subheadline)
+        .foregroundStyle(CalendarDesign.secondaryText)
     }
 }
 

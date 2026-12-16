@@ -14,9 +14,33 @@ struct CalendarEvent: Identifiable {
     let id: String
     let title: String
     let category: CalendarCategory
-    let start: Date
-    let end: Date
+    enum Timing {
+        case timed(start: Date, end: Date)
+        // Date components carry the civil dates, excluding the end date.
+        case allDay(start: DateComponents, end: DateComponents)
+    }
+
+    let timing: Timing
     let location: String?
+    let blocksTime: Bool
+
+    init(id: String, title: String, category: CalendarCategory, timing: Timing,
+         location: String? = nil, blocksTime: Bool? = nil) {
+        self.id = id
+        self.title = title
+        self.category = category
+        self.timing = timing
+        self.location = location
+        switch timing {
+        case .timed: self.blocksTime = blocksTime ?? true
+        case .allDay: self.blocksTime = blocksTime ?? false
+        }
+    }
+
+    var isAllDay: Bool {
+        if case .allDay = timing { return true }
+        return false
+    }
 }
 
 struct Course: Identifiable {
