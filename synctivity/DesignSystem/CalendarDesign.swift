@@ -93,6 +93,9 @@ private extension Color {
 }
 
 struct AssignmentRow: View {
+    @Environment(\.calendar) private var calendar
+    @Environment(\.locale) private var locale
+
     let assignment: AcademicAssignment
     let course: Course?
 
@@ -106,7 +109,8 @@ struct AssignmentRow: View {
                     .font(.caption)
                     .foregroundStyle(CalendarDesign.secondaryText)
             }
-            Text("Due \(assignment.dueDate, format: .dateTime.weekday(.abbreviated).month(.abbreviated).day())")
+            let formats = CalendarDateFormats(calendar: calendar, locale: locale)
+            Text("Due \(assignment.dueDate, format: formats.dateTime.weekday(.abbreviated).month(.abbreviated).day())")
                 .font(.caption)
                 .foregroundStyle(CalendarDesign.secondaryText)
         }
@@ -157,6 +161,10 @@ struct EventInformation: View {
             }
             if let location = event.location {
                 Label(location, systemImage: "mappin")
+            }
+            if let notes = event.notes {
+                Text(notes)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .foregroundStyle(CalendarDesign.text)

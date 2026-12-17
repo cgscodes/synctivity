@@ -1,6 +1,6 @@
 import Foundation
 
-enum CalendarCategory: String, CaseIterable, Identifiable {
+enum CalendarCategory: String, Codable, CaseIterable, Identifiable {
     case classes
     case study
     case work
@@ -22,15 +22,17 @@ struct CalendarEvent: Identifiable {
 
     let timing: Timing
     let location: String?
+    let notes: String?
     let blocksTime: Bool
 
     init(id: String, title: String, category: CalendarCategory, timing: Timing,
-         location: String? = nil, blocksTime: Bool? = nil) {
+         location: String? = nil, blocksTime: Bool? = nil, notes: String? = nil) {
         self.id = id
         self.title = title
         self.category = category
         self.timing = timing
         self.location = location
+        self.notes = notes
         switch timing {
         case .timed: self.blocksTime = blocksTime ?? true
         case .allDay: self.blocksTime = blocksTime ?? false
@@ -52,6 +54,6 @@ struct Course: Identifiable {
 struct AcademicAssignment: Identifiable {
     let id: String
     let title: String
-    let courseID: Course.ID
+    let courseID: Course.ID?
     let dueDate: Date
 }

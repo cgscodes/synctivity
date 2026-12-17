@@ -2,33 +2,48 @@
 import SwiftUI
 
 struct MobileCalendarShell: View {
-    let schedule: SampleSchedule
+    @State private var calendarDay: Date
+    @State private var visibleCategories = Set(CalendarCategory.allCases)
+
+    let events: [CalendarEvent]
+    let courses: [Course]
+    let assignments: [AcademicAssignment]
     let today: Date
+
+    init(events: [CalendarEvent], courses: [Course], assignments: [AcademicAssignment], today: Date) {
+        self.events = events
+        self.courses = courses
+        self.assignments = assignments
+        self.today = today
+        _calendarDay = State(initialValue: today)
+    }
 
     var body: some View {
         TabView {
             Tab("Today", systemImage: "clock") {
                 NavigationStack {
-                    TodayScreen(schedule: schedule, today: today)
+                    TodayScreen(events: events, courses: courses, assignments: assignments,
+                                today: today, visibleCategories: visibleCategories)
                         .toolbarVisibility(.hidden, for: .navigationBar)
                 }
             }
             Tab("Calendar", systemImage: "calendar") {
                 NavigationStack {
-                    ContentUnavailableView(
-                        "Calendar",
-                        systemImage: "calendar",
-                        description: Text("The monthly calendar will be available in a later milestone.")
+                    MonthlyCalendarScreen(
+                        events: events,
+                        courses: courses,
+                        assignments: assignments,
+                        selectedDay: $calendarDay,
+                        visibleCategories: $visibleCategories
                     )
-                    .navigationTitle("Calendar")
                 }
             }
             Tab("Assignments", systemImage: "checkmark") {
                 NavigationStack {
-                    List(schedule.assignments) { assignment in
+                    List(assignments) { assignment in
                         AssignmentRow(
                             assignment: assignment,
-                            course: schedule.courses.first { $0.id == assignment.courseID }
+                            course: courses.first { $0.id == assignment.courseID }
                         )
                     }
                     .navigationTitle("Assignments")
@@ -37,8 +52,8 @@ struct MobileCalendarShell: View {
             Tab("Settings", systemImage: "gearshape") {
                 NavigationStack {
                     Form {
-                        Section("Synchronization") {
-                            Label("Sample schedule", systemImage: "circle.dotted")
+                        Section("Calendar storage") {
+                            Label("On this device", systemImage: "internaldrive")
                         }
                     }
                     .navigationTitle("Settings")
@@ -55,23 +70,24 @@ private struct TodayScreen: View {
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var selectedDay: Date
-    @State private var selectedEvent: CalendarEngine.DayEvent?
-    @State private var showingNewEventNotice = false
+    @State private var creatingEvent = false
 
-    let schedule: SampleSchedule
+    let events: [CalendarEvent]
+    let courses: [Course]
+    let assignments: [AcademicAssignment]
+    let visibleCategories: Set<CalendarCategory>
 
-    init(schedule: SampleSchedule, today: Date) {
-        self.schedule = schedule
+    init(events: [CalendarEvent], courses: [Course], assignments: [AcademicAssignment],
+         today: Date, visibleCategories: Set<CalendarCategory>) {
+        self.events = events
+        self.courses = courses
+        self.assignments = assignments
+        self.visibleCategories = visibleCategories
         _selectedDay = State(initialValue: today)
     }
 
     private var engine: CalendarEngine { CalendarEngine(calendar: calendar) }
     private var formats: CalendarDateFormats { CalendarDateFormats(calendar: calendar, locale: locale) }
-
-    private var dayEvents: [CalendarEngine.DayEvent] {
-        let events = engine.events(on: selectedDay, in: schedule.events)
-        return events.filter(\.event.isAllDay) + events.filter { !$0.event.isAllDay }
-    }
 
     var body: some View {
         ScrollView {
@@ -80,8 +96,8 @@ private struct TodayScreen: View {
                 dateSelector
                     .padding(.horizontal, -CalendarDesign.Space.xs)
                 timeline
-                TodayAvailability(intervals: engine.availability(on: selectedDay, blockingEvents: schedule.events))
-                assignments
+                TodayAvailability(intervals: engine.availability(on: selectedDay, blockingEvents: events))
+                if !assignments.isEmpty { upcomingAssignments }
             }
             .padding(.horizontal, CalendarDesign.Space.large)
             .padding(.top, CalendarDesign.Space.xs)
@@ -91,27 +107,10 @@ private struct TodayScreen: View {
         }
         .background(CalendarDesign.canvas.ignoresSafeArea())
         .foregroundStyle(CalendarDesign.text)
-        .sheet(item: $selectedEvent) { event in
+        .sheet(isPresented: $creatingEvent) {
             NavigationStack {
-                ScrollView {
-                    EventInformation(occurrence: event)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(CalendarDesign.Space.large)
-                }
-                .navigationTitle("Event")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { selectedEvent = nil }
-                    }
-                }
+                EventEditor(draft: EventDraft(on: selectedDay, calendar: calendar))
             }
-            .presentationDetents([.medium, .large])
-        }
-        .alert("Event creation is unavailable", isPresented: $showingNewEventNotice) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text("This schedule uses sample events.")
         }
     }
 
@@ -129,7 +128,7 @@ private struct TodayScreen: View {
             }
             Spacer()
             Button {
-                showingNewEventNotice = true
+                creatingEvent = true
             } label: {
                 Image(systemName: "plus")
                     .font(.title2)
@@ -210,38 +209,27 @@ private struct TodayScreen: View {
                 .frame(height: 1)
                 .accessibilityHidden(true)
 
-            if dayEvents.isEmpty {
-                Text("No events scheduled")
-                    .font(.subheadline)
-                    .foregroundStyle(CalendarDesign.secondaryText)
-            } else {
-                VStack(spacing: CalendarDesign.Space.xs) {
-                    ForEach(dayEvents) { event in
-                        Button {
-                            selectedEvent = event
-                        } label: {
-                            TimelineEventRow(occurrence: event)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
+            MobileDayEvents(
+                events: engine.events(on: selectedDay, in: events, visibleCategories: visibleCategories),
+                emptyMessage: visibleCategories.count == CalendarCategory.allCases.count
+                    ? "No events scheduled" : "No events to show"
+            )
         }
     }
 
-    private var assignments: some View {
+    private var upcomingAssignments: some View {
         VStack(alignment: .leading, spacing: CalendarDesign.Space.medium) {
             Text("Upcoming assignments")
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
 
             VStack(alignment: .leading, spacing: CalendarDesign.Space.medium) {
-                ForEach(schedule.assignments) { assignment in
+                ForEach(assignments) { assignment in
                     AssignmentRow(
                         assignment: assignment,
-                        course: schedule.courses.first { $0.id == assignment.courseID }
+                        course: courses.first { $0.id == assignment.courseID }
                     )
-                    if assignment.id != schedule.assignments.last?.id {
+                    if assignment.id != assignments.last?.id {
                         Divider()
                     }
                 }
@@ -253,6 +241,62 @@ private struct TodayScreen: View {
     }
 }
 
+struct MobileDayEvents: View {
+    @Environment(\.calendar) private var calendar
+    @State private var selectedEvent: CalendarEngine.DayEvent?
+
+    let events: [CalendarEngine.DayEvent]
+    var showsTimeRange = false
+    var emptyMessage: LocalizedStringResource = "No events scheduled"
+
+    var body: some View {
+        VStack(spacing: CalendarDesign.Space.xs) {
+            if events.isEmpty {
+                Text(emptyMessage)
+                    .font(.subheadline)
+                    .foregroundStyle(CalendarDesign.secondaryText)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                ForEach(events.filter(\.event.isAllDay) + events.filter { !$0.event.isAllDay }) { event in
+                    Button {
+                        selectedEvent = event
+                    } label: {
+                        TimelineEventRow(occurrence: event, showsTimeRange: showsTimeRange)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .sheet(item: $selectedEvent) { event in
+            NavigationStack {
+                ScrollView {
+                    EventInformation(occurrence: event)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(CalendarDesign.Space.large)
+                }
+                .navigationTitle("Event")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Done") { selectedEvent = nil }
+                    }
+                    if let id = UUID(uuidString: event.id) {
+                        ToolbarItem(placement: .primaryAction) {
+                            NavigationLink("Edit") {
+                                EventEditor(draft: EventDraft(occurrence: event, calendar: calendar), eventID: id) {
+                                    selectedEvent = nil
+                                }
+                                .navigationBarBackButtonHidden()
+                            }
+                        }
+                    }
+                }
+            }
+            .presentationDetents([.medium, .large])
+        }
+    }
+}
+
 private struct TimelineEventRow: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.calendar) private var calendar
@@ -260,12 +304,13 @@ private struct TimelineEventRow: View {
     @ScaledMetric(relativeTo: .caption) private var timeWidth = 46.0
 
     let occurrence: CalendarEngine.DayEvent
+    let showsTimeRange: Bool
 
     private var event: CalendarEvent { occurrence.event }
 
     var body: some View {
         HStack(alignment: .top, spacing: CalendarDesign.Space.medium) {
-            if !typeSize.isAccessibilitySize {
+            if !typeSize.isAccessibilitySize && !showsTimeRange {
                 time
                     .frame(width: timeWidth, alignment: .leading)
                     .padding(.top, CalendarDesign.Space.xs)
@@ -280,7 +325,7 @@ private struct TimelineEventRow: View {
             .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: CalendarDesign.Space.xs) {
-                if typeSize.isAccessibilitySize { time }
+                if typeSize.isAccessibilitySize || showsTimeRange { time }
                 Text(event.title)
                     .font(.callout)
                     .foregroundStyle(CalendarDesign.text)
@@ -290,8 +335,8 @@ private struct TimelineEventRow: View {
                         .foregroundStyle(CalendarDesign.secondaryText)
                 }
             }
-            .padding(.bottom, CalendarDesign.Space.large)
-            .frame(maxWidth: .infinity, minHeight: 80, alignment: .topLeading)
+            .padding(.bottom, showsTimeRange ? CalendarDesign.Space.medium : CalendarDesign.Space.large)
+            .frame(maxWidth: .infinity, minHeight: showsTimeRange ? 44 : 80, alignment: .topLeading)
         }
         .fixedSize(horizontal: false, vertical: true)
         .contentShape(Rectangle())
@@ -300,15 +345,20 @@ private struct TimelineEventRow: View {
     }
 
     private var time: some View {
-        let format = CalendarDateFormats(calendar: calendar, locale: locale).dateTime
+        let formats = CalendarDateFormats(calendar: calendar, locale: locale)
         let start = occurrence.dayInterval.start
         return Group {
             if event.isAllDay {
                 Text("All day")
+            } else if showsTimeRange {
+                let interval = occurrence.fullInterval
+                let sameDay = calendar.isDate(interval.start, inSameDayAs: interval.end)
+                Text(interval.start..<interval.end,
+                     format: formats.interval(date: sameDay ? .omitted : .abbreviated, time: .shortened))
             } else {
-                Text(start, format: format.hour(.defaultDigits(amPM: .omitted)).minute())
+                Text(start, format: formats.dateTime.hour(.defaultDigits(amPM: .omitted)).minute())
                     .lineLimit(1)
-                    .accessibilityLabel(Text(start, format: format.hour().minute()))
+                    .accessibilityLabel(Text(start, format: formats.dateTime.hour().minute()))
             }
         }
         .font(.caption.monospacedDigit())
@@ -344,11 +394,11 @@ private struct TodayAvailability: View {
 }
 
 #Preview("Today") {
-    ContentView()
+    CalendarPreview()
 }
 
 #Preview("Today · Dark and large text") {
-    ContentView()
+    CalendarPreview()
         .preferredColorScheme(.dark)
         .environment(\.dynamicTypeSize, .accessibility2)
 }

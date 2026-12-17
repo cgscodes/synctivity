@@ -12,6 +12,7 @@ struct WeeklyCalendarGrid: View {
     @Binding var selectedDate: Date
     let engine: CalendarEngine
     let todayScrollRequest: Int
+    let onEdit: (CalendarEngine.DayEvent) -> Void
 
     private let visibleHours = CalendarEngine.Hours.fullDay
     private let timeGutter: CGFloat = 56
@@ -47,7 +48,7 @@ struct WeeklyCalendarGrid: View {
                     }
                     .id(scenePhase)
                     if allDay.contains(where: { !$0.isEmpty }) {
-                        AllDayCalendarRow(days: days, events: allDay, dayWidth: dayWidth, gutter: timeGutter)
+                        AllDayCalendarRow(days: days, events: allDay, dayWidth: dayWidth, gutter: timeGutter, onEdit: onEdit)
                     }
                     ScrollView(.vertical) {
                         timedGrid(occurrences: occurrences, dayWidth: dayWidth)
@@ -173,7 +174,7 @@ struct WeeklyCalendarGrid: View {
                 let laneWidth = (width - 14) / CGFloat(placement.columnCount)
                 let cardWidth = max(0, laneWidth - spacing)
 
-                CalendarEventView(occurrence: placement.occurrence, height: height)
+                CalendarEventView(occurrence: placement.occurrence, height: height, onEdit: onEdit)
                     .frame(width: cardWidth, height: height, alignment: .top)
                     .offset(x: 7 + laneWidth * CGFloat(placement.column), y: start)
             }
@@ -199,6 +200,7 @@ private struct AllDayCalendarRow: View {
     let events: [[CalendarEngine.DayEvent]]
     let dayWidth: CGFloat
     let gutter: CGFloat
+    let onEdit: (CalendarEngine.DayEvent) -> Void
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
@@ -210,7 +212,7 @@ private struct AllDayCalendarRow: View {
             ForEach(Array(zip(days, events)), id: \.0) { _, occurrences in
                 VStack(spacing: 2) {
                     ForEach(occurrences) { occurrence in
-                        CalendarEventView(occurrence: occurrence, height: 22)
+                        CalendarEventView(occurrence: occurrence, height: 22, onEdit: onEdit)
                             .frame(height: 22)
                     }
                 }
@@ -231,6 +233,7 @@ private struct CalendarEventView: View {
 
     let occurrence: CalendarEngine.DayEvent
     let height: CGFloat
+    let onEdit: (CalendarEngine.DayEvent) -> Void
 
     private var event: CalendarEvent { occurrence.event }
 
@@ -278,9 +281,17 @@ private struct CalendarEventView: View {
         .help(event.title)
         .accessibilityAddTraits(isInspecting ? .isSelected : [])
         .popover(isPresented: $isInspecting, arrowEdge: .trailing) {
-            EventInformation(occurrence: occurrence)
-                .frame(minWidth: 220, idealWidth: 260, maxWidth: 340, alignment: .leading)
-                .padding(CalendarDesign.Space.standard)
+            VStack(alignment: .leading, spacing: CalendarDesign.Space.medium) {
+                EventInformation(occurrence: occurrence)
+                if UUID(uuidString: occurrence.id) != nil {
+                    Button("Edit") {
+                        isInspecting = false
+                        onEdit(occurrence)
+                    }
+                }
+            }
+            .frame(minWidth: 220, idealWidth: 260, maxWidth: 340, alignment: .leading)
+            .padding(CalendarDesign.Space.standard)
         }
     }
 }

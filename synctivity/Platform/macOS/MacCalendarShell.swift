@@ -10,14 +10,19 @@ struct MacCalendarShell: View {
     @State private var selectedDate: Date
     @State private var todayScrollRequest = 0
     @State private var search = ""
-    @State private var showingNewEventNotice = false
+    @State private var creatingEvent = false
+    @State private var editingEvent: CalendarEngine.DayEvent?
 
-    let schedule: SampleSchedule
+    let events: [CalendarEvent]
+    let courses: [Course]
+    let assignments: [AcademicAssignment]
 
     private var engine: CalendarEngine { CalendarEngine(calendar: calendar) }
 
-    init(schedule: SampleSchedule, today: Date) {
-        self.schedule = schedule
+    init(events: [CalendarEvent], courses: [Course], assignments: [AcademicAssignment], today: Date) {
+        self.events = events
+        self.courses = courses
+        self.assignments = assignments
         _selectedDate = State(initialValue: today)
     }
 
@@ -31,10 +36,13 @@ struct MacCalendarShell: View {
         .navigationSplitViewStyle(.balanced)
         .frame(minWidth: 740, minHeight: 500)
         .tint(.accentColor)
-        .alert("Event creation is unavailable", isPresented: $showingNewEventNotice) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text("This schedule uses sample events.")
+        .sheet(isPresented: $creatingEvent) {
+            EventEditor(draft: EventDraft(on: selectedDate, calendar: calendar))
+        }
+        .sheet(item: $editingEvent) { occurrence in
+            if let id = UUID(uuidString: occurrence.id) {
+                EventEditor(draft: EventDraft(occurrence: occurrence, calendar: calendar), eventID: id)
+            }
         }
     }
 
@@ -88,7 +96,7 @@ struct MacCalendarShell: View {
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(destination == .settings ? .isSelected : [])
                 Divider()
-                SyncStatusIndicator()
+                LocalCalendarStatus()
                     .padding(.horizontal, CalendarDesign.Space.small)
             }
             .padding(CalendarDesign.Space.standard)
@@ -119,7 +127,7 @@ struct MacCalendarShell: View {
         switch destination ?? .calendar {
         case .calendar:
             calendarWorkspace
-                .searchable(text: $search, placement: .toolbar, prompt: "Search sample events")
+                .searchable(text: $search, placement: .toolbar, prompt: "Search events")
                 .navigationTitle("Synctivity")
                 .toolbar {
                     ToolbarItemGroup(placement: .primaryAction) {
@@ -140,39 +148,44 @@ struct MacCalendarShell: View {
                             .buttonStyle(.borderedProminent)
                             .tint(CalendarDesign.prominentFill)
                         Button("New event", systemImage: "plus") {
-                            showingNewEventNotice = true
+                            creatingEvent = true
                         }
                         .help("New event")
                     }
                 }
 
         case .today:
-            List(engine.events(on: .now, in: schedule.events, visibleCategories: visibleCategories)) { occurrence in
-                EventInformation(occurrence: occurrence)
-                    .padding(.vertical, CalendarDesign.Space.small)
+            List(engine.events(on: .now, in: events, visibleCategories: visibleCategories)) { occurrence in
+                VStack(alignment: .leading, spacing: CalendarDesign.Space.small) {
+                    EventInformation(occurrence: occurrence)
+                    if UUID(uuidString: occurrence.id) != nil {
+                        Button("Edit") { editingEvent = occurrence }
+                    }
+                }
+                .padding(.vertical, CalendarDesign.Space.small)
             }
             .navigationTitle("Today")
 
         case .assignments:
-            List(schedule.assignments) { assignment in
+            List(assignments) { assignment in
                 AssignmentRow(
                     assignment: assignment,
-                    course: schedule.courses.first { $0.id == assignment.courseID }
+                    course: courses.first { $0.id == assignment.courseID }
                 )
                 .padding(.vertical, CalendarDesign.Space.small)
             }
             .navigationTitle("Assignments")
 
         case .courses:
-            List(schedule.courses) { course in
+            List(courses) { course in
                 LabeledContent(course.code, value: course.title)
             }
             .navigationTitle("Courses")
 
         case .settings:
             Form {
-                Section("Synchronization") {
-                    SyncStatusIndicator()
+                Section("Calendar storage") {
+                    LocalCalendarStatus()
                 }
             }
             .formStyle(.grouped)
@@ -235,14 +248,15 @@ struct MacCalendarShell: View {
             Divider()
             WeeklyCalendarGrid(
                 days: displayedDays,
-                events: schedule.events.filter { event in
+                events: events.filter { event in
                     search.isEmpty || event.title.localizedStandardContains(search)
                         || event.location?.localizedStandardContains(search) == true
                 },
                 visibleCategories: visibleCategories,
                 selectedDate: $selectedDate,
                 engine: engine,
-                todayScrollRequest: todayScrollRequest
+                todayScrollRequest: todayScrollRequest,
+                onEdit: { editingEvent = $0 }
             )
         }
         .foregroundStyle(CalendarDesign.text)
@@ -300,22 +314,21 @@ private enum CalendarDisplayMode: CaseIterable, Identifiable {
     }
 }
 
-private struct SyncStatusIndicator: View {
+private struct LocalCalendarStatus: View {
     var body: some View {
-        Label("Sample schedule", systemImage: "circle.dotted")
+        Label("On this device", systemImage: "internaldrive")
             .font(CalendarDesign.TypeScale.context)
             .foregroundStyle(CalendarDesign.secondaryText)
-            .help("Synchronization is unavailable for sample schedules")
     }
 }
 
 #Preview("Weekly calendar") {
-    ContentView()
+    CalendarPreview()
         .frame(width: 1200, height: 780)
 }
 
 #Preview("Weekly calendar · Compact dark") {
-    ContentView()
+    CalendarPreview()
         .frame(width: 850, height: 600)
         .preferredColorScheme(.dark)
 }

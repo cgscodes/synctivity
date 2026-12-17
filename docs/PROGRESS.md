@@ -1,5 +1,31 @@
 # Progress
 
+## 2026-12-17 · Phase 4.1 local persistence and event management
+
+- Added a device-local SwiftData store for events, courses, and assignments. Each record has a stable UUID. An assignment can link to multiple study sessions. The app displays a retryable store-open error and leaves existing files in place. Failed writes roll back pending changes.
+- Connected the macOS calendar and iOS Today, Calendar, and agenda to stored records. The shared editor validates date ranges and titles, supports notes and categories, and requires confirmation for deletion. The calendar engine and its tests are unchanged. Availability still uses all blocking events, regardless of display filters.
+- Production stores begin empty. Previews use an in-memory container and display the existing fixtures without seeding. Persistence tests use isolated in-memory stores and a unique temporary disk store.
+- **My Mac** built successfully. All 47 unit cases passed, including 37 existing calendar cases, nine new persistence cases, and the existing example. The standalone app launched after a rebuild cleared a signing error. Light and dark Xcode previews showed the week grid, all-day row, and current-time line. Live desktop editing, scrolling, and current-time positioning remain unverified.
+- **iPhone 17 Simulator (iOS 27.3)** built successfully. The same 47 unit cases passed. Live interaction verified timed-event creation, Today and monthly agenda placement, category filtering without changing availability, month navigation, editing and relaunch, confirmed deletion, and a second relaunch. The temporary event was removed.
+- The desktop interaction checklist is in [ARCHITECTURE.md](ARCHITECTURE.md#manual-verification). The two XCTest UI smoke tests were outside the completed unit runs. Schema upgrades, provider identity mapping, and physical-device verification remain open. The Mac and iPhone stores are independent.
+- Next is Phase 4.2. Verify EventKit permissions, calendar selection, identity, and timed and all-day mapping with a configured Google calendar on macOS and physical iOS hardware before enabling provider writes.
+
+## 2026-12-17 · Phase 4.0 product and architecture realignment
+
+- Completed the documentation milestone. Synctivity is local-first with a shared calendar engine and device-local storage as the next implementation step. Evaluate SwiftData first and investigate EventKit before custom Google infrastructure. A backend requires a demonstrated need. Cross-device storage evaluation follows confirmed requirements and signing capabilities.
+- Defined provider ownership and the academic workflow in [PRODUCT_VISION.md](PRODUCT_VISION.md) and [ARCHITECTURE.md](ARCHITECTURE.md). Multiple study sessions can link to one assignment. Things completion informs work progress, and Awaiting Grade requires explicit submission confirmation before Notion writeback.
+- Verified the existing working tree with the `synctivity` scheme. My Mac build passed. iPhone 17 (iOS 27.3 Simulator) build passed. No app runs or tests were performed for this documentation milestone. Phase 4A verification below is historical.
+- Open verification includes persistence and date semantics, provider identity and retry behavior, EventKit permissions and writable Google calendars, physical iOS signing, Things completion retrieval, and background synchronization.
+- Next milestone is the Dec 17–20 local calendar foundation. Evaluate SwiftData, move production calendar reads off the sample schedule behind a shared local data boundary, add durable local event editing, then verify EventKit on physical hardware. This sequence supersedes the earlier next-step note about a standalone Phase 4B. Course and assignment presentation now expands with the Notion milestone. See the [roadmap](ROADMAP.md).
+
+## 2026-12-16 · Phase 4A iOS monthly calendar and daily agenda
+
+- The Calendar tab now shows a Monday-first month grid with adjacent-month dates, event and deadline indicators, previous and next controls, and Today. Month navigation selects the first day of the destination month. The selected day and category filters persist across tab switches. The sample schedule stays anchored to the window's opening date.
+- The selected-day agenda lists all-day events first, then timed events with their start and end times, and assignments due that day. Calendar and Today share event rows and the native detail sheet. Category filters affect both event lists and the month indicators. Open time still uses every blocking event.
+- The `synctivity` scheme built on My Mac and iPhone 17 (iOS 27.3 Simulator). All 37 calendar engine cases passed on each destination, covering month layout, leap years, year transitions, sample event lookup, and local deadline matching.
+- The iPhone app launched. Simulator interaction verified month navigation across New Year, selecting dates from both the current and adjacent months, Today, populated and empty agendas, opening and closing event details, tab state, and filtering without changing open time. Light and dark screenshots confirmed safe-area layout. The largest accessibility text setting kept all seven date columns and weekday headers readable.
+- The supplied Figma field was a placeholder. The implementation follows the documented design system. Phase 4B, the expanded mobile Assignments screen, remains the next milestone.
+
 ## 2026-12-16 · Phase 3.1 full-day desktop calendar
 
 - The desktop grid was explicitly limited to 8 AM–8 PM. Its hour labels passed UTC placeholder dates into SwiftUI date rendering, which applied the local offset and made that range look like 3 AM–3 PM. Offscreen rendering reproduced the old 8 AM placeholder drawing as 3 AM in New York. The same range suppressed the current-time marker outside those hours, and Today updated the date without requesting a scroll.

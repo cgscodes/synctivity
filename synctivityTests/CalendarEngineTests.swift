@@ -35,6 +35,84 @@ struct CalendarEngineTests {
     }
 
     @Test(arguments: [
+        (2024, 2, 29, 2, 5),
+        (2026, 2, 28, 1, 4),
+        (2026, 8, 31, 2, 6),
+        (2026, 3, 31, 2, 6)
+    ])
+    func `Month grids include every local date and fill complete weeks`(
+        year: Int, month: Int, length: Int, firstWeekday: Int, weekCount: Int
+    ) throws {
+        let local = try makeEngine("America/New_York")
+        let engine = CalendarEngine(calendar: local.calendar, firstWeekday: firstWeekday)
+        let first = try makeDate(year, month, 1, using: engine)
+        let last = try makeDate(year, month, length, using: engine)
+        let weeks = engine.weeksInMonth(containing: last)
+        let dates = weeks.flatMap { $0 }
+        let inMonth = dates.filter { engine.calendar.isDate($0, equalTo: first, toGranularity: .month) }
+
+        #expect(weeks.count == weekCount)
+        #expect(weeks.allSatisfy { $0.count == 7 })
+        #expect(inMonth.map { engine.calendar.component(.day, from: $0) } == Array(1...length))
+        #expect(dates.first == engine.week(containing: first).first)
+        #expect(dates.last == engine.week(containing: last).last)
+        #expect(zip(dates, dates.dropFirst()).allSatisfy {
+            engine.move($0.0, by: 1, in: .day) == $0.1
+        })
+    }
+
+    @Test func `Month navigation and grid spillover cross the year boundary`() throws {
+        let engine = try makeEngine()
+        let selected = try makeDate(2026, 12, 31, using: engine)
+        let december = try makeDate(2026, 12, 1, using: engine)
+        let january = try makeDate(2027, 1, 1, using: engine)
+
+        #expect(engine.startOfMonth(containing: selected) == december)
+        #expect(engine.move(december, by: 1, in: .month) == january)
+        #expect(engine.move(january, by: -1, in: .month) == december)
+        #expect(engine.weeksInMonth(containing: december).first?.first ==
+                (try makeDate(2026, 11, 30, using: engine)))
+        #expect(engine.weeksInMonth(containing: december).last?.last ==
+                (try makeDate(2027, 1, 3, using: engine)))
+        #expect(engine.weeksInMonth(containing: january).first?.first ==
+                (try makeDate(2026, 12, 28, using: engine)))
+    }
+
+    @Test func `Selected dates use the same anchored sample schedule across months`() throws {
+        let engine = try makeEngine("America/New_York")
+        let reference = try makeDate(2026, 12, 31, using: engine)
+        let schedule = SampleSchedule(referenceDate: reference, calendar: engine.calendar)
+        let january = engine.move(engine.startOfMonth(containing: reference), by: 1, in: .month)
+
+        #expect(engine.events(on: january, in: schedule.events).map(\.id) ==
+                ["campus-exhibition", "coffee-with-maya"])
+        #expect(engine.events(on: engine.move(january, by: 1, in: .day), in: schedule.events).map(\.id) ==
+                ["algorithms-review"])
+        #expect(engine.events(on: january, in: schedule.events, visibleCategories: [.personal]).map(\.id) ==
+                ["coffee-with-maya"])
+        #expect(engine.events(on: engine.move(january, by: 1, in: .month), in: schedule.events).isEmpty)
+    }
+
+    @Test func `Assignment deadlines match and sort by their local due date`() throws {
+        let utc = try makeEngine()
+        let local = try makeEngine("America/New_York")
+        let earlier = try makeDate(2027, 1, 1, hour: 1, using: utc)
+        let later = try makeDate(2027, 1, 1, hour: 4, using: utc)
+        let nextDay = try makeDate(2027, 1, 1, hour: 5, using: utc)
+        let assignments = [
+            AcademicAssignment(id: "later", title: "Later", courseID: "course", dueDate: later),
+            AcademicAssignment(id: "earlier", title: "Earlier", courseID: "course", dueDate: earlier),
+            AcademicAssignment(id: "midnight", title: "Midnight", courseID: "course", dueDate: nextDay)
+        ]
+        let december = try makeDate(2026, 12, 31, using: local)
+        let january = try makeDate(2027, 1, 1, using: local)
+
+        #expect(local.assignments(dueOn: december, in: assignments).map(\.id) == ["earlier", "later"])
+        #expect(local.assignments(dueOn: january, in: assignments).map(\.id) == ["midnight"])
+        #expect(utc.assignments(dueOn: january, in: assignments).map(\.id) == ["earlier", "later", "midnight"])
+    }
+
+    @Test(arguments: [
         (9, 0, 60, 1.0, 2.0),
         (9, 30, 30, 1.5, 2.0),
         (10, 15, 150, 2.25, 4.75),

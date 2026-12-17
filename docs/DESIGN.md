@@ -4,11 +4,12 @@ Figma is the authoritative visual reference. Things 3 informs the app's restrain
 
 ## Visual and interaction principles
 
-- Make the calendar, date, and scheduled content easy to scan. Give navigation, filters, sync status, and actions clear placement.
+- Keep the calendar central and make dates and scheduled content easy to scan. Use minimal navigation and progressive disclosure for filters, sync details, and secondary actions. Add tabs and settings only when a workflow needs them.
 - Prefer native SwiftUI controls, system text styles, SF Symbols, and semantic colors. Share tokens for typography, spacing, and semantic roles as patterns emerge.
 - Support light and dark appearances. Check contrast, keyboard and focus behavior, VoiceOver labels, and text scaling as applicable.
 - Use visual hierarchy, spacing, and separators to organize content. Avoid excessive rounded cards, decorative gradients, and motion that adds no interaction value.
 - Distinguish calendar events from assignment deadlines with meaningful labels or symbols in addition to color.
+- Keep ordinary calendar events free of automatic completion controls. Show completion controls on actionable tasks and routines with tracking enabled. Present available-time suggestions for approval before scheduling.
 
 ## Platform conventions
 
@@ -28,4 +29,4 @@ Figma is the authoritative visual reference. Things 3 informs the app's restrain
 - The Foundations swatches supply the light palette and the 4-point spacing scale. The three frames returned no bound Figma variables. The asset catalog pairs the light palette with dark counterparts, and secondary text is slightly darker in light appearance for readability. Text uses SF Pro through native SwiftUI fonts.
 - The macOS shell uses the reference's sidebar, workspace header, seven-day grid, and colored event cards. Native window controls, selection, search, and toolbar behavior follow the system. Event details open in a read-only popover. The reference has no all-day row or persistent inspector.
 - The iOS shell follows the reference's date strip and timeline. Upcoming assignments follow the timeline, and the native tab bar and event sheet follow the system safe areas. The date strip adopts a date picker at accessibility text sizes.
-- The SVG category markers from the two screen frames are bundled locally. The current-time line uses the clock. The Figma open-time label is deferred until the app can calculate availability, and the sidebar status identifies the sample schedule.
+- The SVG category markers from the two screen frames are bundled locally. The current-time line uses the clock, and the sidebar status identifies the sample schedule. Later calendar work added calculated open time to iOS Today and a month grid with a daily agenda to the iOS Calendar tab.

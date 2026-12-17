@@ -44,6 +44,27 @@ struct CalendarEngine {
         }
     }
 
+    func startOfMonth(containing date: Date) -> Date {
+        calendar.dateInterval(of: .month, for: date)?.start ?? calendar.startOfDay(for: date)
+    }
+
+    func weeksInMonth(containing date: Date) -> [[Date]] {
+        guard let month = calendar.dateInterval(of: .month, for: date) else { return [] }
+        var weeks: [[Date]] = []
+        var cursor = month.start
+        while cursor < month.end,
+              let weekInterval = calendar.dateInterval(of: .weekOfYear, for: cursor) {
+            weeks.append(week(containing: cursor))
+            cursor = weekInterval.end
+        }
+        return weeks
+    }
+
+    func assignments(dueOn date: Date, in assignments: [AcademicAssignment]) -> [AcademicAssignment] {
+        assignments.filter { calendar.isDate($0.dueDate, inSameDayAs: date) }
+            .sorted { ($0.dueDate, $0.id) < ($1.dueDate, $1.id) }
+    }
+
     func day(containing date: Date) -> DateInterval? {
         calendar.dateInterval(of: .day, for: date)
     }
