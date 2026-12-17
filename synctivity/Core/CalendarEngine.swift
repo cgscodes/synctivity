@@ -78,7 +78,7 @@ struct CalendarEngine {
                 visibleCategories: Set<CalendarCategory> = Set(CalendarCategory.allCases)) -> [DayEvent] {
         guard let day = day(containing: date) else { return [] }
         return events.compactMap { event -> DayEvent? in
-            guard visibleCategories.contains(event.category),
+            guard event.systemCalendar != nil || visibleCategories.contains(event.category),
                   let interval = interval(for: event),
                   let clipped = intersection(interval, day) else { return nil }
             return DayEvent(event: event, fullInterval: interval, dayInterval: clipped)
@@ -172,7 +172,7 @@ struct CalendarEngine {
         return result
     }
 
-    private func interval(for event: CalendarEvent) -> DateInterval? {
+    func interval(for event: CalendarEvent) -> DateInterval? {
         switch event.timing {
         case let .timed(start, end):
             guard start < end else { return nil }

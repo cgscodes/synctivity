@@ -2,35 +2,43 @@
 import SwiftUI
 
 struct MobileCalendarShell: View {
+    @Environment(\.calendar) private var calendar
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var systemCalendars = SystemCalendarConnection()
+    @State private var todayDay: Date
     @State private var calendarDay: Date
     @State private var visibleCategories = Set(CalendarCategory.allCases)
 
     let events: [CalendarEvent]
     let courses: [Course]
     let assignments: [AcademicAssignment]
-    let today: Date
 
     init(events: [CalendarEvent], courses: [Course], assignments: [AcademicAssignment], today: Date) {
         self.events = events
         self.courses = courses
         self.assignments = assignments
-        self.today = today
+        _todayDay = State(initialValue: today)
         _calendarDay = State(initialValue: today)
     }
 
+    private var scope: SystemCalendarConnection.Scope {
+        .init(calendar: calendar, around: [todayDay, calendarDay])
+    }
+
     var body: some View {
+        let calendarEvents = events + systemCalendars.events
         TabView {
             Tab("Today", systemImage: "clock") {
                 NavigationStack {
-                    TodayScreen(events: events, courses: courses, assignments: assignments,
-                                today: today, visibleCategories: visibleCategories)
+                    TodayScreen(selectedDay: $todayDay, events: calendarEvents, courses: courses,
+                                assignments: assignments, visibleCategories: visibleCategories)
                         .toolbarVisibility(.hidden, for: .navigationBar)
                 }
             }
             Tab("Calendar", systemImage: "calendar") {
                 NavigationStack {
                     MonthlyCalendarScreen(
-                        events: events,
+                        events: calendarEvents,
                         courses: courses,
                         assignments: assignments,
                         selectedDay: $calendarDay,
@@ -40,13 +48,7 @@ struct MobileCalendarShell: View {
             }
             Tab("Assignments", systemImage: "checkmark") {
                 NavigationStack {
-                    List(assignments) { assignment in
-                        AssignmentRow(
-                            assignment: assignment,
-                            course: courses.first { $0.id == assignment.courseID }
-                        )
-                    }
-                    .navigationTitle("Assignments")
+                    AcademicWorkspaceView()
                 }
             }
             Tab("Settings", systemImage: "gearshape") {
@@ -55,6 +57,7 @@ struct MobileCalendarShell: View {
                         Section("Calendar storage") {
                             Label("On this device", systemImage: "internaldrive")
                         }
+                        SystemCalendarSettings(connection: systemCalendars, scope: scope)
                     }
                     .navigationTitle("Settings")
                 }
@@ -62,6 +65,10 @@ struct MobileCalendarShell: View {
         }
         .tabViewStyle(.tabBarOnly)
         .tint(.accentColor)
+        .task(id: scope) { systemCalendars.refresh(in: scope) }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { systemCalendars.refresh(in: scope) }
+        }
     }
 }
 
@@ -69,22 +76,13 @@ private struct TodayScreen: View {
     @Environment(\.calendar) private var calendar
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var typeSize
-    @State private var selectedDay: Date
+    @Binding var selectedDay: Date
     @State private var creatingEvent = false
 
     let events: [CalendarEvent]
     let courses: [Course]
     let assignments: [AcademicAssignment]
     let visibleCategories: Set<CalendarCategory>
-
-    init(events: [CalendarEvent], courses: [Course], assignments: [AcademicAssignment],
-         today: Date, visibleCategories: Set<CalendarCategory>) {
-        self.events = events
-        self.courses = courses
-        self.assignments = assignments
-        self.visibleCategories = visibleCategories
-        _selectedDay = State(initialValue: today)
-    }
 
     private var engine: CalendarEngine { CalendarEngine(calendar: calendar) }
     private var formats: CalendarDateFormats { CalendarDateFormats(calendar: calendar, locale: locale) }
@@ -97,7 +95,11 @@ private struct TodayScreen: View {
                     .padding(.horizontal, -CalendarDesign.Space.xs)
                 timeline
                 TodayAvailability(intervals: engine.availability(on: selectedDay, blockingEvents: events))
-                if !assignments.isEmpty { upcomingAssignments }
+                TimelineView(.everyMinute) { timeline in
+                    let upcoming = AcademicPlan(courses: courses, assignments: assignments)
+                        .sections(now: timeline.date).upcoming
+                    if !upcoming.isEmpty { upcomingAssignments(upcoming) }
+                }
             }
             .padding(.horizontal, CalendarDesign.Space.large)
             .padding(.top, CalendarDesign.Space.xs)
@@ -217,19 +219,20 @@ private struct TodayScreen: View {
         }
     }
 
-    private var upcomingAssignments: some View {
+    private func upcomingAssignments(_ upcoming: [AcademicAssignment]) -> some View {
         VStack(alignment: .leading, spacing: CalendarDesign.Space.medium) {
             Text("Upcoming assignments")
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
 
             VStack(alignment: .leading, spacing: CalendarDesign.Space.medium) {
-                ForEach(assignments) { assignment in
-                    AssignmentRow(
+                ForEach(upcoming) { assignment in
+                    AssignmentLink(
                         assignment: assignment,
                         course: courses.first { $0.id == assignment.courseID }
                     )
-                    if assignment.id != assignments.last?.id {
+                    .buttonStyle(.plain)
+                    if assignment.id != upcoming.last?.id {
                         Divider()
                     }
                 }
@@ -280,7 +283,7 @@ struct MobileDayEvents: View {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("Done") { selectedEvent = nil }
                     }
-                    if let id = UUID(uuidString: event.id) {
+                    if let id = event.event.localRecordID {
                         ToolbarItem(placement: .primaryAction) {
                             NavigationLink("Edit") {
                                 EventEditor(draft: EventDraft(occurrence: event, calendar: calendar), eventID: id) {
@@ -316,7 +319,7 @@ private struct TimelineEventRow: View {
                     .padding(.top, CalendarDesign.Space.xs)
             }
             VStack(spacing: 6) {
-                event.category.timelineDot
+                event.timelineMarker
                 Rectangle()
                     .fill(CalendarDesign.rule)
                     .frame(width: 2)
@@ -329,6 +332,11 @@ private struct TimelineEventRow: View {
                 Text(event.title)
                     .font(.callout)
                     .foregroundStyle(CalendarDesign.text)
+                if let systemCalendar = event.systemCalendar {
+                    Label(systemCalendar.title, systemImage: "lock")
+                        .font(.caption)
+                        .foregroundStyle(CalendarDesign.secondaryText)
+                }
                 if let location = event.location {
                     Text(location)
                         .font(.caption)
@@ -341,7 +349,7 @@ private struct TimelineEventRow: View {
         .fixedSize(horizontal: false, vertical: true)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-        .accessibilityHint(Text(event.category.label))
+        .accessibilityHint(Text(event.categoryOrSourceLabel))
     }
 
     private var time: some View {

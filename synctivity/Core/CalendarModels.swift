@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 enum CalendarCategory: String, Codable, CaseIterable, Identifiable {
@@ -8,6 +9,18 @@ enum CalendarCategory: String, Codable, CaseIterable, Identifiable {
     case studentOrganizations
 
     var id: Self { self }
+}
+
+struct SystemCalendar: Identifiable {
+    enum SourceKind {
+        case local, exchange, calDAV, subscribed, birthdays, mobileMe, other
+    }
+
+    let id: String
+    let title: String
+    let sourceTitle: String
+    let sourceKind: SourceKind
+    let color: CGColor?
 }
 
 struct CalendarEvent: Identifiable {
@@ -24,15 +37,20 @@ struct CalendarEvent: Identifiable {
     let location: String?
     let notes: String?
     let blocksTime: Bool
+    let systemCalendar: SystemCalendar?
+
+    var localRecordID: UUID? { systemCalendar == nil ? UUID(uuidString: id) : nil }
 
     init(id: String, title: String, category: CalendarCategory, timing: Timing,
-         location: String? = nil, blocksTime: Bool? = nil, notes: String? = nil) {
+         location: String? = nil, blocksTime: Bool? = nil, notes: String? = nil,
+         systemCalendar: SystemCalendar? = nil) {
         self.id = id
         self.title = title
         self.category = category
         self.timing = timing
         self.location = location
         self.notes = notes
+        self.systemCalendar = systemCalendar
         switch timing {
         case .timed: self.blocksTime = blocksTime ?? true
         case .allDay: self.blocksTime = blocksTime ?? false
@@ -56,4 +74,5 @@ struct AcademicAssignment: Identifiable {
     let title: String
     let courseID: Course.ID?
     let dueDate: Date
+    var status: AssignmentStatus = .notStarted
 }

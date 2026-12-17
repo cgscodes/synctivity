@@ -8,11 +8,13 @@ struct WeeklyCalendarGrid: View {
 
     let days: [Date]
     let events: [CalendarEvent]
+    let assignments: [AcademicAssignment]
     let visibleCategories: Set<CalendarCategory>
     @Binding var selectedDate: Date
     let engine: CalendarEngine
     let todayScrollRequest: Int
     let onEdit: (CalendarEngine.DayEvent) -> Void
+    let onSelectAssignment: (AcademicAssignment) -> Void
 
     private let visibleHours = CalendarEngine.Hours.fullDay
     private let timeGutter: CGFloat = 56
@@ -30,6 +32,7 @@ struct WeeklyCalendarGrid: View {
     var body: some View {
         let occurrences = days.map { engine.events(on: $0, in: events, visibleCategories: visibleCategories) }
         let allDay = occurrences.map { $0.filter(\.event.isAllDay) }
+        let deadlines = days.map { engine.assignments(dueOn: $0, in: assignments) }
         GeometryReader { viewport in
             let width = max(viewport.size.width, timeGutter + CGFloat(days.count) * minimumDayWidth)
             let dayWidth = (width - timeGutter) / CGFloat(max(days.count, 1))
@@ -50,6 +53,9 @@ struct WeeklyCalendarGrid: View {
                     if allDay.contains(where: { !$0.isEmpty }) {
                         AllDayCalendarRow(days: days, events: allDay, dayWidth: dayWidth, gutter: timeGutter, onEdit: onEdit)
                     }
+                    if deadlines.contains(where: { !$0.isEmpty }) {
+                        deadlineRow(deadlines, dayWidth: dayWidth)
+                    }
                     ScrollView(.vertical) {
                         timedGrid(occurrences: occurrences, dayWidth: dayWidth)
                             .padding(.bottom, CalendarDesign.Space.section)
@@ -59,6 +65,39 @@ struct WeeklyCalendarGrid: View {
                     .onChange(of: todayScrollRequest) { scrollToUsefulHour() }
                 }
                 .frame(width: width, height: viewport.size.height, alignment: .top)
+            }
+        }
+    }
+
+    private func deadlineRow(_ deadlines: [[AcademicAssignment]], dayWidth: CGFloat) -> some View {
+        HStack(spacing: 0) {
+            Text("Due")
+                .font(CalendarDesign.TypeScale.context)
+                .foregroundStyle(CalendarDesign.secondaryText)
+                .frame(width: timeGutter)
+            ForEach(Array(zip(days, deadlines)), id: \.0) { day, due in
+                Group {
+                    if due.isEmpty {
+                        Color.clear
+                    } else {
+                        Menu {
+                            ForEach(due) { assignment in
+                                Button(assignment.title) { onSelectAssignment(assignment) }
+                            }
+                        } label: {
+                            Label {
+                                Text(due.count, format: .number)
+                            } icon: {
+                                Image(systemName: "diamond.fill")
+                            }
+                        }
+                        .menuStyle(.borderlessButton)
+                        .fixedSize()
+                        .accessibilityLabel(Text("Assignment deadlines, \(day, format: formats.dateTime.weekday(.wide).month().day())"))
+                        .accessibilityValue(Text(due.count, format: .number))
+                    }
+                }
+                .frame(width: dayWidth, height: 24)
             }
         }
     }
@@ -245,10 +284,16 @@ private struct CalendarEventView: View {
             isInspecting.toggle()
         } label: {
             VStack(alignment: .leading, spacing: CalendarDesign.Space.xs) {
-                Text(event.title)
-                    .font(CalendarDesign.TypeScale.eventTitle)
-                    .lineLimit(height >= 56 ? 2 : 1)
-                    .layoutPriority(1)
+                HStack(alignment: .firstTextBaseline, spacing: CalendarDesign.Space.xs) {
+                    if event.systemCalendar != nil {
+                        Image(systemName: "lock")
+                            .accessibilityHidden(true)
+                    }
+                    Text(event.title)
+                        .lineLimit(height >= 56 ? 2 : 1)
+                        .layoutPriority(1)
+                }
+                .font(CalendarDesign.TypeScale.eventTitle)
                 if height >= 45, !event.isAllDay {
                     Text(interval.start..<interval.end, format: format)
                         .font(CalendarDesign.TypeScale.context)
@@ -260,10 +305,10 @@ private struct CalendarEventView: View {
             .padding(.trailing, CalendarDesign.Space.xs)
             .padding(.vertical, height >= 45 ? CalendarDesign.Space.small : 2)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(event.category.eventSurface(in: colorScheme))
+            .background(event.systemCalendar == nil ? event.category.eventSurface(in: colorScheme) : CalendarDesign.selection)
             .overlay(alignment: .leading) {
                 Rectangle()
-                    .fill(event.category.eventStripe)
+                    .fill(event.systemCalendarColor ?? event.category.eventStripe)
                     .frame(width: CalendarDesign.Space.xs)
             }
             .clipShape(.rect(cornerRadius: CalendarDesign.Radius.event))
@@ -278,12 +323,13 @@ private struct CalendarEventView: View {
         .buttonStyle(.plain)
         .accessibilityLabel(Text(event.title))
         .accessibilityValue(event.isAllDay ? Text("All day") : Text(interval.start..<interval.end, format: format))
+        .accessibilityHint(Text(event.categoryOrSourceLabel))
         .help(event.title)
         .accessibilityAddTraits(isInspecting ? .isSelected : [])
         .popover(isPresented: $isInspecting, arrowEdge: .trailing) {
             VStack(alignment: .leading, spacing: CalendarDesign.Space.medium) {
                 EventInformation(occurrence: occurrence)
-                if UUID(uuidString: occurrence.id) != nil {
+                if event.localRecordID != nil {
                     Button("Edit") {
                         isInspecting = false
                         onEdit(occurrence)

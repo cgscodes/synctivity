@@ -1,5 +1,24 @@
 # Progress
 
+## 2026-12-17 · Phase 4.3 functional academic workspace
+
+- Added All Assignments, course counts, and course detail on macOS and iOS. The Mac sidebar generates links for stored courses. iOS keeps course drill-down within Assignments. Overdue, Upcoming, and Completed use persisted deadlines and status. Assignment detail reads the existing study-session relationships.
+- Added validated local course and assignment forms. The only schema change is optional `LocalAssignment.workflowStatusRaw`. Existing records display Not started, and submission requires explicit confirmation before setting Awaiting Grade or directly setting Graded. Assignment descriptions and notes remain outside the current schema.
+- Deadlines remain separate from scheduled events. Day agendas and month indicators use assignment due dates, and the Mac grid shows a dedicated deadline row. Selecting a deadline opens assignment detail. Availability continues to consume only blocking calendar events.
+- **My Mac** and **iPhone 17 Simulator (iOS 27.3)** each built successfully and passed all 62 unit cases, including the 55 existing cases and seven new academic and migration cases. The migration opened a disposable copy of a populated Phase 4.2 store and preserved UUIDs, timestamps, courses, assignments, and both timed and all-day study-session links. The source fixture remained readable with the old schema.
+- Live iPhone simulator verification created two courses and assignments, checked counts and deadline order, opened details from the agenda, moved a deadline and observed both calendar indicators update, and force-quit and relaunched. A deadline left availability unchanged, while a local timed event split the planning window. Confirming submission moved the assignment into Completed. The isolated scratch files were removed.
+- A Mac Xcode preview showed generated sidebar links and deadline indicators alongside the existing event grid. Live desktop interaction was outside this verification. Google-backed EventKit access and physical iPhone verification remain open from Phase 4.2.
+- Next, define the Notion import contract for stable source-scoped IDs, course resolution, deadline semantics, descriptions, and status ownership. Verify a repeatable upsert against disposable data before connecting an account. Preserve local UUIDs and linked study sessions.
+
+## 2026-12-17 · Phase 4.2 read-only EventKit feasibility
+
+- Added a system-calendar selector and explicit refresh in Settings. The adapter combines an in-memory snapshot of selected calendars with the local SwiftData events. System events show their source and are read-only. The production schema is unchanged.
+- Verified the calendar usage description in the Mac and simulator bundles and the calendar entitlement in the signed sandboxed Mac app. EventKit requires Full Access for event reads. Synctivity uses read operations and handles authorization states before accessing calendars.
+- **My Mac** and **iPhone 17 Simulator (iOS 27.3)** both built successfully. Each passed 55 unit cases, including all 47 existing cases and eight fixture-based EventKit mapping, identity, range, and availability cases. The Mac app launched. Desktop authorization and source discovery were outside the available interaction access.
+- Live iPhone 17 (iOS 27.3 Simulator) granted Full Access and listed Local, Subscribed, and Birthdays sources. Only the simulator-local calendar was used to verify event contents. A synthetic timed event appeared alongside a local SwiftData event in Today and the monthly agenda, showed the read-only source, and blocked open time. An outside edit appeared after the app returned to the foreground. Explicit refresh preserved one updated row, and deselecting the calendar removed that row and restored open time.
+- A configured Google source and physical iPhone remain unverified. The simulator pass covered granted access and timed events. Denied and restricted states and live external all-day and recurring events remain open. Both synthetic fixtures were removed. Follow the [physical-device and Google checklist](ARCHITECTURE.md#verify-with-a-physical-iphone-and-google-calendar). The [migration plan](ARCHITECTURE.md#future-writes-and-schema-migration) keeps the first schema upgrade on a disposable store copy.
+- Investigate Google calendar visibility, provider identity, and writable calendars on Mac and a physical iPhone before implementing external writes. Direct Google Calendar API work depends on whether that verification exposes a concrete gap.
+
 ## 2026-12-17 · Phase 4.1 local persistence and event management
 
 - Added a device-local SwiftData store for events, courses, and assignments. Each record has a stable UUID. An assignment can link to multiple study sessions. The app displays a retryable store-open error and leaves existing files in place. Failed writes roll back pending changes.

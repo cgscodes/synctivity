@@ -81,6 +81,25 @@ extension CalendarCategory {
     }
 }
 
+extension CalendarEvent {
+    var systemCalendarColor: Color? {
+        guard let systemCalendar else { return nil }
+        return systemCalendar.color.map { Color(cgColor: $0) } ?? .accentColor
+    }
+
+    var categoryOrSourceLabel: LocalizedStringResource {
+        systemCalendar == nil ? category.label : "Read-only system calendar"
+    }
+
+    @ViewBuilder var timelineMarker: some View {
+        if let color = systemCalendarColor {
+            Circle().fill(color).frame(width: 9, height: 9)
+        } else {
+            category.timelineDot
+        }
+    }
+}
+
 private extension Color {
     init(rgb: UInt32) {
         self.init(
@@ -98,6 +117,7 @@ struct AssignmentRow: View {
 
     let assignment: AcademicAssignment
     let course: Course?
+    var overdue = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: CalendarDesign.Space.xs) {
@@ -110,7 +130,10 @@ struct AssignmentRow: View {
                     .foregroundStyle(CalendarDesign.secondaryText)
             }
             let formats = CalendarDateFormats(calendar: calendar, locale: locale)
-            Text("Due \(assignment.dueDate, format: formats.dateTime.weekday(.abbreviated).month(.abbreviated).day())")
+            Text("Due \(assignment.dueDate, format: formats.dateTime.month(.abbreviated).day().hour().minute())")
+                .font(.caption)
+                .foregroundStyle(overdue ? Color.red : CalendarDesign.secondaryText)
+            Text(assignment.status.label)
                 .font(.caption)
                 .foregroundStyle(CalendarDesign.secondaryText)
         }
@@ -133,10 +156,24 @@ struct EventInformation: View {
                 .font(.title2.weight(.semibold))
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
-            Label {
-                Text(event.category.label)
-            } icon: {
-                event.category.timelineDot
+            if let systemCalendar = event.systemCalendar {
+                Label {
+                    VStack(alignment: .leading, spacing: CalendarDesign.Space.xs) {
+                        Text(systemCalendar.title)
+                        Text("\(systemCalendar.sourceTitle) · Read-only")
+                            .font(.caption)
+                            .foregroundStyle(CalendarDesign.secondaryText)
+                    }
+                } icon: {
+                    Image(systemName: "lock")
+                        .foregroundStyle(event.systemCalendarColor ?? .accentColor)
+                }
+            } else {
+                Label {
+                    Text(event.category.label)
+                } icon: {
+                    event.timelineMarker
+                }
             }
             Label {
                 VStack(alignment: .leading, spacing: CalendarDesign.Space.xs) {

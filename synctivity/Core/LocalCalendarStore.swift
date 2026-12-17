@@ -24,6 +24,7 @@ final class LocalAssignment {
     @Attribute(.unique) private(set) var id: UUID
     var title: String
     var dueDate: Date
+    var workflowStatusRaw: String?
     var course: LocalCourse?
 
     @Relationship(inverse: \LocalEvent.assignment) var studySessions: [LocalEvent] = []
@@ -35,8 +36,14 @@ final class LocalAssignment {
         self.course = course
     }
 
+    var workflowStatus: AssignmentStatus {
+        get { workflowStatusRaw.flatMap(AssignmentStatus.init(rawValue:)) ?? .notStarted }
+        set { workflowStatusRaw = newValue == .notStarted ? nil : newValue.rawValue }
+    }
+
     var assignment: AcademicAssignment {
-        AcademicAssignment(id: id.uuidString, title: title, courseID: course?.id.uuidString, dueDate: dueDate)
+        AcademicAssignment(id: id.uuidString, title: title, courseID: course?.id.uuidString,
+                           dueDate: dueDate, status: workflowStatus)
     }
 }
 

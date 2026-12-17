@@ -4,6 +4,8 @@ import SwiftUI
 struct MacCalendarShell: View {
     @Environment(\.calendar) private var calendar
     @Environment(\.locale) private var locale
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var systemCalendars = SystemCalendarConnection()
     @State private var destination: Destination? = .calendar
     @State private var visibleCategories = Set(CalendarCategory.allCases)
     @State private var displayMode: CalendarDisplayMode = .week
@@ -12,12 +14,17 @@ struct MacCalendarShell: View {
     @State private var search = ""
     @State private var creatingEvent = false
     @State private var editingEvent: CalendarEngine.DayEvent?
+    @State private var selectedAssignment: AcademicAssignment?
 
     let events: [CalendarEvent]
     let courses: [Course]
     let assignments: [AcademicAssignment]
 
     private var engine: CalendarEngine { CalendarEngine(calendar: calendar) }
+    private var calendarEvents: [CalendarEvent] { events + systemCalendars.events }
+    private var scope: SystemCalendarConnection.Scope {
+        .init(calendar: calendar, around: [selectedDate, .now])
+    }
 
     init(events: [CalendarEvent], courses: [Course], assignments: [AcademicAssignment], today: Date) {
         self.events = events
@@ -36,13 +43,28 @@ struct MacCalendarShell: View {
         .navigationSplitViewStyle(.balanced)
         .frame(minWidth: 740, minHeight: 500)
         .tint(.accentColor)
+        .task(id: scope) { systemCalendars.refresh(in: scope) }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { systemCalendars.refresh(in: scope) }
+        }
         .sheet(isPresented: $creatingEvent) {
             EventEditor(draft: EventDraft(on: selectedDate, calendar: calendar))
         }
         .sheet(item: $editingEvent) { occurrence in
-            if let id = UUID(uuidString: occurrence.id) {
+            if let id = occurrence.event.localRecordID {
                 EventEditor(draft: EventDraft(occurrence: occurrence, calendar: calendar), eventID: id)
             }
+        }
+        .sheet(item: $selectedAssignment) { assignment in
+            NavigationStack {
+                AssignmentDetailView(assignment: assignment, course: courses.first { $0.id == assignment.courseID })
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Done") { selectedAssignment = nil }
+                        }
+                    }
+            }
+            .frame(minWidth: 440, minHeight: 370)
         }
     }
 
@@ -62,6 +84,17 @@ struct MacCalendarShell: View {
             } header: {
                 Text("Plan")
                     .foregroundStyle(CalendarDesign.secondaryText)
+            }
+
+            if !courses.isEmpty {
+                Section("Courses") {
+                    ForEach(courses) { course in
+                        NavigationLink(value: Destination.course(course.id)) {
+                            Label(course.code, systemImage: "book.closed")
+                                .help(course.title)
+                        }
+                    }
+                }
             }
 
             Section {
@@ -155,38 +188,46 @@ struct MacCalendarShell: View {
                 }
 
         case .today:
-            List(engine.events(on: .now, in: events, visibleCategories: visibleCategories)) { occurrence in
-                VStack(alignment: .leading, spacing: CalendarDesign.Space.small) {
-                    EventInformation(occurrence: occurrence)
-                    if UUID(uuidString: occurrence.id) != nil {
-                        Button("Edit") { editingEvent = occurrence }
+            List {
+                ForEach(engine.events(on: .now, in: calendarEvents, visibleCategories: visibleCategories)) { occurrence in
+                    VStack(alignment: .leading, spacing: CalendarDesign.Space.small) {
+                        EventInformation(occurrence: occurrence)
+                        if occurrence.event.localRecordID != nil {
+                            Button("Edit") { editingEvent = occurrence }
+                        }
+                    }
+                    .padding(.vertical, CalendarDesign.Space.small)
+                }
+                let deadlines = engine.assignments(dueOn: .now, in: assignments)
+                if !deadlines.isEmpty {
+                    Section("Assignment deadlines") {
+                        ForEach(deadlines) { assignment in
+                            Button { selectedAssignment = assignment } label: {
+                                AssignmentRow(assignment: assignment, course: courses.first { $0.id == assignment.courseID })
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
                 }
-                .padding(.vertical, CalendarDesign.Space.small)
             }
             .navigationTitle("Today")
 
         case .assignments:
-            List(assignments) { assignment in
-                AssignmentRow(
-                    assignment: assignment,
-                    course: courses.first { $0.id == assignment.courseID }
-                )
-                .padding(.vertical, CalendarDesign.Space.small)
-            }
-            .navigationTitle("Assignments")
+            NavigationStack { AcademicWorkspaceView() }
 
         case .courses:
-            List(courses) { course in
-                LabeledContent(course.code, value: course.title)
-            }
-            .navigationTitle("Courses")
+            NavigationStack { AcademicWorkspaceView(scope: .courses) }
+
+        case let .course(id):
+            NavigationStack { AcademicWorkspaceView(scope: .course(id)) }
+                .id(id)
 
         case .settings:
             Form {
                 Section("Calendar storage") {
                     LocalCalendarStatus()
                 }
+                SystemCalendarSettings(connection: systemCalendars, scope: scope)
             }
             .formStyle(.grouped)
             .navigationTitle("Settings")
@@ -248,15 +289,17 @@ struct MacCalendarShell: View {
             Divider()
             WeeklyCalendarGrid(
                 days: displayedDays,
-                events: events.filter { event in
+                events: calendarEvents.filter { event in
                     search.isEmpty || event.title.localizedStandardContains(search)
                         || event.location?.localizedStandardContains(search) == true
                 },
+                assignments: assignments,
                 visibleCategories: visibleCategories,
                 selectedDate: $selectedDate,
                 engine: engine,
                 todayScrollRequest: todayScrollRequest,
-                onEdit: { editingEvent = $0 }
+                onEdit: { editingEvent = $0 },
+                onSelectAssignment: { selectedAssignment = $0 }
             )
         }
         .foregroundStyle(CalendarDesign.text)
@@ -278,13 +321,14 @@ struct MacCalendarShell: View {
 
     private enum Destination: Hashable {
         case today, calendar, assignments, courses, settings
+        case course(String)
 
         var title: LocalizedStringResource {
             switch self {
             case .today: "Today"
             case .calendar: "Calendar"
             case .assignments: "Assignments"
-            case .courses: "Courses"
+            case .courses, .course: "Courses"
             case .settings: "Settings"
             }
         }
@@ -294,7 +338,7 @@ struct MacCalendarShell: View {
             case .today: "clock"
             case .calendar: "calendar"
             case .assignments: "checkmark"
-            case .courses: "command"
+            case .courses, .course: "command"
             case .settings: "gearshape"
             }
         }

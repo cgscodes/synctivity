@@ -207,17 +207,13 @@ struct MonthlyCalendarScreen: View {
                     .accessibilityAddTraits(.isHeader)
 
                 ForEach(deadlines) { assignment in
-                    HStack(alignment: .top, spacing: CalendarDesign.Space.small) {
-                        Image(systemName: "diamond.fill")
-                            .font(.caption2)
-                            .foregroundStyle(CalendarDesign.secondaryText)
-                            .padding(.top, CalendarDesign.Space.xs)
-                            .accessibilityHidden(true)
-                        AssignmentRow(
-                            assignment: assignment,
-                            course: courses.first { $0.id == assignment.courseID }
-                        )
-                    }
+                    AssignmentLink(
+                        assignment: assignment,
+                        course: courses.first { $0.id == assignment.courseID },
+                        overdue: !assignment.status.isComplete && assignment.dueDate < .now,
+                        showsDeadlineMarker: true
+                    )
+                    .buttonStyle(.plain)
                 }
             }
         }

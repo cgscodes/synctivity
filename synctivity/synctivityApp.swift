@@ -5,6 +5,7 @@
 //  Created by Cg Chukwuezi on 12/14/26.
 //
 
+import Foundation
 import OSLog
 import SwiftData
 import SwiftUI
@@ -42,6 +43,20 @@ struct synctivityApp: App {
     private func openStore() {
         storage = Result {
             do {
+                #if DEBUG
+                let environment = ProcessInfo.processInfo.environment
+                if environment["XCTestConfigurationFilePath"] != nil || environment["XCTestSessionIdentifier"] != nil {
+                    return try LocalCalendarStore.makeContainer(inMemory: true)
+                }
+                #endif
+                #if DEBUG && targetEnvironment(simulator)
+                if let value = ProcessInfo.processInfo.environment["SYNCTIVITY_VERIFICATION_STORE"],
+                   let id = UUID(uuidString: value) {
+                    let url = FileManager.default.temporaryDirectory
+                        .appending(path: "academic-\(id.uuidString).store")
+                    return try LocalCalendarStore.makeContainer(url: url)
+                }
+                #endif
                 return try LocalCalendarStore.makeContainer()
             } catch {
                 let failure = error as NSError
